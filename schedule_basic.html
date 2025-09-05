@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <title>Simple Timetable (Basic)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      --bg:#0b0b0b;
+      --panel:#131313;
+      --muted:#1a1a1a;
+      --text:#eaeaea;
+      --soft:#bdbdbd;
+      --accent:#ffffff;
+      --danger:#ff5b5b;
+      --ok:#7fdc7f;
+      --grid:#222;
+      --cellHover:#1f1f1f;
+      --chip:#0f0f0f;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; background:var(--bg); color:var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+    }
+    .wrap{
+      display:grid; grid-template-columns: 320px 1fr; gap:16px; padding:16px;
+    }
+    .card{
+      background:var(--panel); border:1px solid var(--muted);
+      border-radius:16px; padding:16px;
+    }
+    h1{font-size:18px; margin:0 0 12px}
+    h2{font-size:14px; margin:16px 0 8px; color:var(--soft); font-weight:600}
+    input, select, button{
+      background:var(--muted); border:1px solid #222; color:var(--text);
+      padding:10px 12px; border-radius:10px; outline:none; width:100%;
+    }
+    input::placeholder{color:#666}
+    .row{display:flex; gap:8px}
+    .row > *{flex:1}
+    .btn{
+      cursor:pointer; font-weight:600; transition:.15s;
+    }
+    .btn:hover{filter:brightness(1.1)}
+    .btn-danger{background:#1d0f10; border-color:#3a1517; color:var(--danger)}
+    .btn-primary{background:#0f1115; border-color:#222; color:var(--text)}
+    .btn-ghost{background:transparent; border-color:#2a2a2a}
+    .list{
+      display:flex; flex-direction:column; gap:8px; margin-top:12px;
+      max-height:40vh; overflow:auto; padding-right:4px;
+    }
+    .subject{
+      display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px;
+      background:var(--chip); border:1px solid #222; cursor:grab;
+    }
+    .dot{width:12px; height:12px; border-radius:50%}
+    .subject small{color:#838383}
+    .subject .actions{margin-left:auto; display:flex; gap:6px}
+    .grid{
+      overflow:auto; border:1px solid var(--muted); border-radius:16px;
+      background:var(--panel);
+    }
+    table{border-collapse:separate; border-spacing:0; width:100%}
+    th, td{
+      border-right:1px solid var(--grid);
+      border-bottom:1px solid var(--grid);
+      padding:10px; text-align:center; min-width:120px;
+    }
+    th:first-child, td:first-child{position:sticky; left:0; background:var(--panel); z-index:1}
+    thead th{position:sticky; top:0; background:var(--panel); z-index:2}
+    tr:first-child th{border-top-left-radius:16px}
+    thead th:last-child{border-top-right-radius:16px}
+    tr:last-child td:first-child{border-bottom-left-radius:16px}
+    tr:last-child td:last-child{border-bottom-right-radius:16px}
+    .time-col{width:86px; color:#9b9b9b; font-weight:600}
+    .cell{height:56px; background:linear-gradient(transparent,transparent);}
+    .cell[data-active="true"]{background:#0f0f10}
+    .cell:hover{background:var(--cellHover)}
+    .tag{
+      display:inline-flex; align-items:center; gap:8px; padding:6px 10px;
+      border:1px solid #2b2b2b; border-radius:999px; font-size:12px; background:#0e0e0e;
+    }
+    .topbar{
+      display:flex; gap:8px; align-items:center; margin-bottom:12px; flex-wrap:wrap
+    }
+    .pill{
+      padding:6px 10px; border:1px solid #2a2a2a; border-radius:999px; color:#c9c9c9; font-size:12px
+    }
+    .legend{display:flex; gap:8px; flex-wrap:wrap}
+    .muted{color:#8b8b8b}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- LEFT: subjects & controls -->
+    <aside class="card">
+      <h1>รายการวิชา</h1>
+      <div class="row">
+        <input id="subjName" placeholder="ชื่อวิชา เช่น Math" />
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="subjHours" type="number" min="1" max="30" value="2" />
+        <select id="subjDur">
+          <option value="1">1 ชม./คาบ</option>
+          <option value="2">2 ชม./คาบ</option>
+          <option value="3">3 ชม./คาบ</option>
+        </select>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="subjColor" type="color" value="#6a6a6a" />
+        <button class="btn btn-primary" id="addBtn">+ เพิ่มวิชา</button>
+      </div>
+      <div class="topbar">
+        <span class="pill">ลากวิชา ➜ ใส่ลงตาราง</span>
+        <span class="pill">คลิกช่อง ➜ สลับใส่/ลบ</span>
+        <button class="btn btn-ghost" id="clearAll">ล้างตาราง</button>
+        <button class="btn btn-ghost" id="resetData">ลบทุกอย่าง</button>
+      </div>
+      <div class="list" id="subjectList"></div>
+      <h2>ตำนานสี</h2>
+      <div class="legend" id="legend"></div>
+      <p class="muted" style="margin-top:8px">ข้อมูลถูกบันทึกอัตโนมัติในเครื่อง (LocalStorage)</p>
+    </aside>
+
+    <!-- RIGHT: timetable -->
+    <main class="card">
+      <h1>ตารางเรียนประจำสัปดาห์</h1>
+      <div class="row" style="margin-bottom:12px">
+        <select id="startHour"></select>
+        <select id="endHour"></select>
+        <button class="btn btn-primary" id="applyHours">ปรับช่วงเวลา</button>
+      </div>
+      <div class="grid">
+        <table id="table"></table>
+      </div>
+    </main>
+  </div>
+
+<script>
+(() => {
+  // ======= Config =======
+  const DAYS = ["จันทร์","อังคาร","พุธ","พฤหัส","ศุกร์","เสาร์","อาทิตย์"];
+  let startH = 8, endH = 20; // default
+  const state = {
+    subjects: {},         // {id: {name,color,weeklyHours,slotHours}}
+    timetable: {},        // {"d,h": subjectId}
+    order: []             // maintain subject display order
+  };
+  const els = {
+    subjName: document.getElementById('subjName'),
+    subjHours: document.getElementById('subjHours'),
+    subjDur: document.getElementById('subjDur'),
+    subjColor: document.getElementById('subjColor'),
+    addBtn: document.getElementById('addBtn'),
+    subjectList: document.getElementById('subjectList'),
+    legend: document.getElementById('legend'),
+    table: document.getElementById('table'),
+    startHour: document.getElementById('startHour'),
+    endHour: document.getElementById('endHour'),
+    applyHours: document.getElementById('applyHours'),
+    clearAll: document.getElementById('clearAll'),
+    resetData: document.getElementById('resetData'),
+  };
+
+  // ======= Storage helpers =======
+  const STORAGE_KEY = 'tt_basic_v1';
+  function save(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      startH, endH, state
+    }));
+  }
+  function load(){
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return;
+    try{
+      const data = JSON.parse(raw);
+      if(typeof data.startH === 'number') startH = data.startH;
+      if(typeof data.endH === 'number') endH = data.endH;
+      if(data.state){
+        Object.assign(state, data.state);
+      }
+    }catch(e){}
+  }
+
+  // ======= UI build =======
+  function fillHourSelects(){
+    els.startHour.innerHTML = '';
+    els.endHour.innerHTML = '';
+    for(let h=6; h<=22; h++){
+      const o1 = new Option(`${h}:00`, h, false, h===startH);
+      const o2 = new Option(`${h}:00`, h, false, h===endH);
+      els.startHour.add(o1); els.endHour.add(o2);
+    }
+  }
+
+  function buildTable(){
+    els.table.innerHTML = '';
+    const thead = document.createElement('thead');
+    const trH = document.createElement('tr');
+    trH.appendChild(th('เวลา'));
+    for(let d=0; d<7; d++){
+      const thd = th(DAYS[d]);
+      thd.dataset.day = d;
+      trH.appendChild(thd);
+    }
+    thead.appendChild(trH);
+    els.table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    for(let h=startH; h<endH; h++){
+      const tr = document.createElement('tr');
+      tr.appendChild(td(`<span class="time-col">${pad(h)}:00</span>`));
+      for(let d=0; d<7; d++){
+        const key = `${d},${h}`;
+        const tcell = document.createElement('td');
+        tcell.className = 'cell';
+        tcell.dataset.key = key;
+        tcell.addEventListener('dragover', e => e.preventDefault());
+        tcell.addEventListener('drop', onDrop);
+        tcell.addEventListener('click', onCellClick);
+        tbody.appendChild(tr).appendChild(tcell);
+      }
+      els.table.appendChild(tbody);
+    }
+    refreshCells();
+  }
+  function th(text){ const e=document.createElement('th'); e.textContent=text; return e; }
+  function td(html){ const e=document.createElement('td'); e.innerHTML=html; return e; }
+  function pad(n){ return n.toString().padStart(2,'0'); }
+
+  // ======= Subjects =======
+  function addSubject(name, hours, dur, color){
+    const id = 's'+Math.random().toString(36).slice(2,8);
+    state.subjects[id] = {name, weeklyHours: +hours, slotHours:+dur, color};
+    state.order.push(id);
+    renderSubjects(); renderLegend(); save();
+  }
+  function removeSubject(id){
+    // clear from timetable
+    Object.keys(state.timetable).forEach(k=>{
+      if(state.timetable[k]===id) delete state.timetable[k];
+    });
+    delete state.subjects[id];
+    state.order = state.order.filter(x=>x!==id);
+    renderSubjects(); refreshCells(); renderLegend(); save();
+  }
+  function renderSubjects(){
+    els.subjectList.innerHTML = '';
+    state.order.forEach(id=>{
+      const s = state.subjects[id]; if(!s) return;
+      const div = document.createElement('div');
+      div.className = 'subject'; div.draggable = true; div.dataset.sid = id;
+      div.addEventListener('dragstart', e=>{
+        e.dataTransfer.setData('text/plain', id);
+      });
+      const used = countHours(id);
+      div.innerHTML = `
+        <div class="dot" style="background:${s.color}"></div>
+        <div style="text-align:left">
+          <div><strong>${s.name}</strong></div>
+          <small>${used}/${s.weeklyHours} ชม./สัปดาห์ · ${s.slotHours} ชม./คาบ</small>
+        </div>
+        <div class="actions">
+          <button class="btn btn-danger" title="ลบวิชา">ลบ</button>
+        </div>
+      `;
+      div.querySelector('.btn-danger').onclick = ()=>removeSubject(id);
+      els.subjectList.appendChild(div);
+    });
+  }
+  function renderLegend(){
+    els.legend.innerHTML = '';
+    state.order.forEach(id=>{
+      const s = state.subjects[id]; if(!s) return;
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.innerHTML = `<span class="dot" style="background:${s.color}"></span>${s.name}`;
+      els.legend.appendChild(tag);
+    });
+  }
+
+  // ======= Timetable interactions =======
+  function onDrop(e){
+    e.preventDefault();
+    const id = e.dataTransfer.getData('text/plain');
+    placeAtKey(e.currentTarget.dataset.key, id, true);
+  }
+  function onCellClick(e){
+    const key = e.currentTarget.dataset.key;
+    if(state.timetable[key]){
+      // remove existing
+      delete state.timetable[key];
+      // if it is a multi-hour block (slotHours>1), we only toggled this single hour;
+      // UX: shift-click to clear contiguous block of same subject upward
+      refreshCells(); save(); return;
+    }
+    // if no subject is "active", pick the first subject as default
+    const first = state.order[0];
+    if(!first){ return;}
+    placeAtKey(key, first, false);
+  }
+  function placeAtKey(key, sid, fromDrag){
+    const s = state.subjects[sid]; if(!s) return;
+    const [d,h] = key.split(',').map(Number);
+    // Reserve continuous hours = slotHours
+    let can = true;
+    for(let i=0;i<s.slotHours;i++){
+      const k = `${d},${h+i}`;
+      if(h+i>=endH || state.timetable[k]) { can=false; break; }
+    }
+    if(!can) return;
+    // Respect weeklyHours limit
+    if(countHours(sid)+s.slotHours > s.weeklyHours){
+      // allow but visually warn? Here we just block.
+      alert(`เกินชั่วโมงต่อสัปดาห์ที่กำหนดสำหรับ ${s.name}`);
+      return;
+    }
+    for(let i=0;i<s.slotHours;i++){
+      state.timetable[`${d},${h+i}`]=sid;
+    }
+    refreshCells(); renderSubjects(); save();
+  }
+  function countHours(sid){
+    return Object.values(state.timetable).filter(v=>v===sid).length;
+  }
+  function refreshCells(){
+    // iterate all visible cells
+    const tds = els.table.querySelectorAll('.cell');
+    tds.forEach(td=>{
+      const key = td.dataset.key;
+      const sid = state.timetable[key];
+      if(!sid){
+        td.dataset.active = "false";
+        td.innerHTML = '';
+      }else{
+        const s = state.subjects[sid]; if(!s){ td.innerHTML=''; return; }
+        td.dataset.active = "true";
+        td.innerHTML = `
+          <div style="display:flex;gap:8px;justify-content:center;align-items:center">
+            <span class="dot" style="background:${s.color}"></span>
+            <span>${s.name}</span>
+          </div>
+        `;
+      }
+    });
+    renderSubjects();
+  }
+
+  // ======= Events =======
+  els.addBtn.onclick = () => {
+    const name = els.subjName.value.trim();
+    const hours = +els.subjHours.value || 1;
+    const dur = +els.subjDur.value || 1;
+    const color = els.subjColor.value || '#6a6a6a';
+    if(!name) return;
+    addSubject(name, hours, dur, color);
+    els.subjName.value = '';
+  };
+
+  els.applyHours.onclick = () => {
+    const s = +els.startHour.value, e = +els.endHour.value;
+    if(e<=s){ alert('กำหนดเวลาไม่ถูกต้อง'); return; }
+    startH = s; endH = e;
+    buildTable(); save();
+  };
+
+  els.clearAll.onclick = () => {
+    if(confirm('ล้างตารางทั้งหมด?')){
+      state.timetable = {};
+      refreshCells(); save();
+    }
+  };
+  els.resetData.onclick = () => {
+    if(confirm('ลบวิชาและตารางทั้งหมด?')){
+      state.subjects = {}; state.order = []; state.timetable = {};
+      renderSubjects(); renderLegend(); buildTable(); save();
+    }
+  };
+
+  // ======= Init =======
+  load();
+  fillHourSelects();
+  buildTable();
+  renderSubjects();
+  renderLegend();
+})();
+</script>
+</body>
+</html>
